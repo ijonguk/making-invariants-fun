@@ -1,5 +1,5 @@
 // Reveal whole Korean syllables and emoji together, keeping the full line's layout.
-export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
+export function dialoguePlayer(story, soundButton, replayButton, readPages, saveProgress) {
   const visible = story.querySelector(".spoken");
   const pending = story.querySelector(".unspoken");
   const transcript = story.querySelector(".transcript");
@@ -7,7 +7,8 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
   const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ko") : null;
   const preference = "invariant-clinic.dialogue-muted";
   let muted = localStorage.getItem(preference) === "yes";
-  let audio, master, resume, queuedEffect, timer, currentKey, currentText;
+  const Context = window.AudioContext ?? window.webkitAudioContext;
+  let audio, master, resume, queuedEffect, timer, currentKey, currentText, currentVoice;
   let lastTone = -Infinity, effectEnds = 0;
   const playing = new Set();
   const pageId = (text, key) => JSON.stringify([key, text]);
@@ -15,7 +16,6 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
 
   function unlock() {
     if (muted || document.hidden) return;
-    const Context = window.AudioContext ?? window.webkitAudioContext;
     if (!Context) return;
     try {
       if (!audio) {
@@ -46,6 +46,7 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
   function updateSoundButton() {
     soundButton.textContent = muted ? "🔇" : "🔊";
     soundButton.setAttribute("aria-pressed", String(!muted));
+    replayButton.disabled = muted || !Context || !currentText;
   }
   updateSoundButton();
   soundButton.onclick = () => {
@@ -126,27 +127,58 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); finish(); }
   };
   reduced.addEventListener("change", () => { if (reduced.matches) finish(); });
+  replayButton.onclick = () => {
+    if (replayButton.disabled) return;
+    unlock();
+    finish();
+    playDialogue(false);
+  };
 
   function showDialogue(text, key, voice) {
     if (key === currentKey && text === currentText) return;
     clearTimeout(timer);
     currentKey = key;
     currentText = text;
+    currentVoice = voice;
     transcript.textContent = text;
-    if (hasRead(text, key) || reduced.matches || !text) { finish(); return; }
+    updateSoundButton();
+    if (hasRead(text, key) || !text) { finish(); return; }
+    if (reduced.matches) {
+      finish();
+      if (!muted && audio) playDialogue(false);
+    } else {
+      playDialogue(true);
+    }
+  }
+
+  function playDialogue(reveal) {
+    const text = currentText;
     const parts = segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
     let index = 0, offset = 0;
-    story.classList.add("revealing");
-    story.tabIndex = 0;
+    if (reveal) {
+      visible.textContent = "";
+      pending.textContent = text;
+      story.classList.add("revealing");
+      story.tabIndex = 0;
+    }
     function tick() {
+      // A user gesture can start Web Audio asynchronously. Keep the first syllables
+      // when it resumes promptly, while allowing the text to proceed if it does not.
+      if (index === 0 && resume && audio?.state !== "running" && !muted && performance.now() < startBy) {
+        timer = setTimeout(tick, 16);
+        return;
+      }
       const part = parts[index++];
-      offset += part.length;
-      visible.textContent = text.slice(0, offset);
-      pending.textContent = text.slice(offset);
-      if (/[\p{L}\p{N}]/u.test(part)) blip(voice, index);
+      if (reveal) {
+        offset += part.length;
+        visible.textContent = text.slice(0, offset);
+        pending.textContent = text.slice(offset);
+      }
+      if (/[\p{L}\p{N}]/u.test(part)) blip(currentVoice, index);
       if (index === parts.length) { finish(); return; }
       timer = setTimeout(tick, /[.!?…]/u.test(part) ? 75 : /[,，]/u.test(part) ? 42 : 14);
     }
+    const startBy = performance.now() + 200;
     tick();
   }
   return {showDialogue, playEffect, hasRead};
