@@ -123,7 +123,7 @@ function saveProgress(){
   if(tutorialActive&&saved.solved&&!localStorage.getItem(tutorialKey))localStorage.setItem(tutorialKey,"yes");
   if(!tutorialOnly)localStorage.setItem(key,JSON.stringify(saved));
 }
-const {showDialogue, playEffect, hasRead} = dialoguePlayer($('story'), $('dialogueSound'), $('replayDialogue'), saved.readPages ??= [], ()=>{
+const {showDialogue, playEffect, hasRead} = dialoguePlayer($('story'), $('dialogueSound'), saved.readPages ??= [], ()=>{
   saveProgress();
   queueMicrotask(updateDialogueGuidance);
 });

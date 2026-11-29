@@ -1,5 +1,5 @@
 // Reveal whole Korean syllables and emoji together, keeping the full line's layout.
-export function dialoguePlayer(story, soundButton, replayButton, readPages, saveProgress) {
+export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
   const visible = story.querySelector(".spoken");
   const pending = story.querySelector(".unspoken");
   const transcript = story.querySelector(".transcript");
@@ -46,7 +46,6 @@ export function dialoguePlayer(story, soundButton, replayButton, readPages, save
   function updateSoundButton() {
     soundButton.textContent = muted ? "🔇" : "🔊";
     soundButton.setAttribute("aria-pressed", String(!muted));
-    replayButton.disabled = muted || !Context || !currentText;
   }
   updateSoundButton();
   soundButton.onclick = () => {
@@ -127,12 +126,6 @@ export function dialoguePlayer(story, soundButton, replayButton, readPages, save
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); finish(); }
   };
   reduced.addEventListener("change", () => { if (reduced.matches) finish(); });
-  replayButton.onclick = () => {
-    if (replayButton.disabled) return;
-    unlock();
-    finish();
-    playDialogue(false);
-  };
 
   function showDialogue(text, key, voice) {
     if (key === currentKey && text === currentText) return;
@@ -141,7 +134,6 @@ export function dialoguePlayer(story, soundButton, replayButton, readPages, save
     currentText = text;
     currentVoice = voice;
     transcript.textContent = text;
-    updateSoundButton();
     if (hasRead(text, key) || !text) { finish(); return; }
     if (reduced.matches) {
       finish();
