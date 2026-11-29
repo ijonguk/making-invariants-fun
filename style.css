@@ -220,7 +220,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
  min-height:var(--control-height);font:700 var(--control-font)/1.2 system-ui,sans-serif
 }
 .blank-token{border-style:dashed;opacity:.65}
-#pieces .wide,.assembly .wide{grid-column:span 2;font-size:14px}
+#pieces .wide,.assembly .wide{font-size:14px}
 .assembly .block{cursor:default}.faces .done{opacity:.35}.faces .current{outline:2px solid var(--red)}
 @media(orientation:landscape) and (max-width:759px){
  :root{--control-font:14px;--control-height:40px;--control-padding:9px;--queue-face-size:34px}
