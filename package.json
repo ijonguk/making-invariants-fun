@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "z3-solver": "5.4.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "uv run game.py",
+    "test": "node sockets.test.mjs && node campaign.test.mjs"
+  }
+}
