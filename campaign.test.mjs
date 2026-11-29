@@ -3,8 +3,10 @@ import {init,killThreads} from "z3-solver";
 import {campaign,campaignLineup,lessons,patientDay,validateCard,visitsPerDay} from "./campaign.mjs";
 import {check} from "./clinic.mjs";
 import {patientReply} from "./patient-replies.mjs";
+import {patients} from "./patients/index.mjs";
 
 const lineups=new Set();
+const encountered=new Set();
 for(let seed=0;seed<32;seed++){
   const lineup=campaignLineup(seed);
   assert.deepEqual(lineup,campaignLineup(seed));
@@ -12,10 +14,14 @@ for(let seed=0;seed<32;seed++){
   assert.equal(lineup.at(-1),49);
   assert.equal(lineup.length,lessons.length*visitsPerDay);
   assert.equal(new Set(lineup).size,lineup.length);
-  lineup.forEach((id,i)=>assert.equal(patientDay(id),Math.floor(i/visitsPerDay)));
+  lineup.forEach((id,i)=>{
+    assert.equal(patientDay(id),Math.floor(i/visitsPerDay));
+    encountered.add(id);
+  });
   lineups.add(lineup.join(","));
 }
 assert.ok(lineups.size>1);
+assert.deepEqual([...encountered].sort((a,b)=>a-b),patients.map((_,id)=>id));
 for(let visitsStarted=1;visitsStarted<=50;visitsStarted++){
   const migrated=campaignLineup(123,visitsStarted);
   assert.deepEqual(migrated.slice(0,visitsStarted),Array.from({length:visitsStarted},(_,id)=>id));

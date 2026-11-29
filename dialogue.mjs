@@ -7,27 +7,42 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
   const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ko") : null;
   const preference = "invariant-clinic.dialogue-muted";
   let muted = localStorage.getItem(preference) === "yes";
-  let audio, master, timer, currentKey, currentText, lastTone;
+  let audio, master, resume, queuedEffect, timer, currentKey, currentText;
+  let lastTone = -Infinity, effectEnds = 0;
+  const playing = new Set();
   const pageId = (text, key) => JSON.stringify([key, text]);
   const hasRead = (text, key) => readPages.includes(pageId(text, key));
 
   function unlock() {
-    if (muted) return;
+    if (muted || document.hidden) return;
     const Context = window.AudioContext ?? window.webkitAudioContext;
     if (!Context) return;
     try {
       if (!audio) {
-        audio = new Context();
-        master = audio.createGain();
-        master.connect(audio.destination);
+        const context = new Context();
+        const output = context.createGain();
+        output.connect(context.destination);
+        audio = context;
+        master = output;
       }
-      if (audio.state !== "running") audio.resume().catch(() => {});
+      if (audio.state === "running" || resume) return;
+      resume = audio.resume().then(() => {
+        const name = queuedEffect;
+        if (name && audio.state === "running") playEffect(name);
+      }).catch(() => {}).finally(() => {
+        queuedEffect = undefined;
+        resume = undefined;
+      });
     } catch { /* Text also works on devices without audio output. */ }
   }
   function activate(event) {
-    if (event.target !== soundButton) unlock();
+    if (soundButton.contains(event.target)) return;
+    if (event.type === "pointerdown" && event.pointerType !== "mouse") return;
+    unlock();
   }
-  for (const event of ["pointerup", "click", "keydown"]) document.addEventListener(event, activate, {capture:true});
+  for (const event of ["pointerdown", "pointerup", "click", "keydown"]) {
+    document.addEventListener(event, activate, {capture:true});
+  }
   function updateSoundButton() {
     soundButton.textContent = muted ? "🔇" : "🔊";
     soundButton.setAttribute("aria-pressed", String(!muted));
@@ -35,16 +50,24 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
   updateSoundButton();
   soundButton.onclick = () => {
     muted = !muted;
-    if (master) master.gain.value = muted ? 0 : 1;
+    if (muted) silence();
     localStorage.setItem(preference, muted ? "yes" : "no");
     updateSoundButton();
     unlock();
   };
 
+  function silence() {
+    queuedEffect = undefined;
+    effectEnds = 0;
+    lastTone = -Infinity;
+    for (const oscillator of playing) oscillator.stop();
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) silence(); });
+
   function blip(voice, beat) {
     if (muted || audio?.state !== "running" || document.hidden) return;
     const now = audio.currentTime;
-    if (now - lastTone < 0.072) return;
+    if (now < effectEnds || now - lastTone < 0.072) return;
     lastTone = now;
     const pitch = 210 + (voice % 9) * 23 + (beat % 3) * 12;
     tone(pitch, now, 0.045, voice % 2 ? "sine" : "triangle");
@@ -60,9 +83,14 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
     gain.gain.exponentialRampToValueAtTime(0.035, start + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
     oscillator.connect(gain).connect(master);
-    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    oscillator.onended = () => {
+      playing.delete(oscillator);
+      oscillator.disconnect();
+      gain.disconnect();
+    };
     oscillator.start(start);
     oscillator.stop(end);
+    playing.add(oscillator);
   }
 
   const cues = {
@@ -70,10 +98,16 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
     unlock: [520, 780], success: [440, 554, 660], counterexample: [370, 247]
   };
   function playEffect(name) {
-    if (muted || audio?.state !== "running" || document.hidden) return;
+    if (muted || document.hidden || !Object.hasOwn(cues, name)) return;
+    if (audio?.state !== "running") {
+      if (resume) queuedEffect = name;
+      return;
+    }
     const notes = cues[name];
     const duration = notes.length === 1 ? 0.035 : 0.09;
-    notes.forEach((pitch, i) => tone(pitch, audio.currentTime + i * 0.085, duration, "sine"));
+    const start = audio.currentTime;
+    effectEnds = Math.max(effectEnds, start + (notes.length - 1) * 0.085 + duration);
+    notes.forEach((pitch, i) => tone(pitch, start + i * 0.085, duration, "sine"));
   }
 
   function finish() {
@@ -113,7 +147,6 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
       if (index === parts.length) { finish(); return; }
       timer = setTimeout(tick, /[.!?…]/u.test(part) ? 75 : /[,，]/u.test(part) ? 42 : 14);
     }
-    unlock();
     tick();
   }
   return {showDialogue, playEffect, hasRead};
