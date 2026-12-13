@@ -6,6 +6,6 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "uv run game.py",
-    "test": "node sockets.test.mjs && node campaign.test.mjs"
+    "test": "node storage.test.mjs && node sockets.test.mjs && node campaign.test.mjs"
   }
 }

@@ -1,3 +1,4 @@
+import {readSetting, writeSetting, readCampaign} from "./storage.mjs";
 import {dialoguePlayer} from "./dialogue.mjs";
 import {init} from "z3-solver/build/browser.js";
 import {patient, check} from "./clinic.mjs";
@@ -14,7 +15,7 @@ const tutorialKey = "invariant-clinic.tutorial-completed";
 
 const fresh = () => ({seed:crypto.getRandomValues(new Uint32Array(1))[0], number:0, tokens:[], solved:false, note:""});
 const tutorialOnly=new URLSearchParams(location.search).get("tutorial")==="1";
-const stored = tutorialOnly ? null : JSON.parse(localStorage.getItem(key) || "null");
+const stored = tutorialOnly ? null : readCampaign(key);
 const saved = stored ?? fresh();
 const lineup = saved.lineup ??= campaignLineup(saved.seed, stored ? stored.number+1 : 0);
 const visitId = number => lineup[number] ?? patients.length + number-lineup.length;
@@ -42,7 +43,7 @@ const splitDialogue=text=>text.split("\n").map(line=>line.trim()).filter(Boolean
 const dialogueKey=(index,reply=false,solved=false)=>[saved.number,index,reply,solved].join("/");
 const showingReply=()=>Boolean(saved.reply&&!reviewStory);
 async function context(){
-  if (!globalThis.crossOriginIsolated) throw Error("Z3 실행에 필요한 COOP/COEP 헤더를 확인하세요.");
+  if (!globalThis.crossOriginIsolated) throw Error("처방을 확인할 수 없어요. 이 사이트의 데이터 저장과 서비스 워커를 허용한 뒤 새로고침해 주세요.");
   runtime ??= init().then(api=>new api.Context("clinic")).catch(error=>{runtime=null; throw error;});
   return runtime;
 }
@@ -120,8 +121,8 @@ function guideFirstPatient(storyRead,reveal){
   showTutorial(instructions[step], $('pieces').querySelectorAll("button:enabled"), {reveal,destination:destinations[step]});
 }
 function saveProgress(){
-  if(tutorialActive&&saved.solved&&!localStorage.getItem(tutorialKey))localStorage.setItem(tutorialKey,"yes");
-  if(!tutorialOnly)localStorage.setItem(key,JSON.stringify(saved));
+  if(tutorialActive&&saved.solved&&!readSetting(tutorialKey))writeSetting(tutorialKey,"yes");
+  if(!tutorialOnly)writeSetting(key,JSON.stringify(saved));
 }
 const {showDialogue, playEffect, hasRead} = dialoguePlayer($('story'), $('dialogueSound'), saved.readPages ??= [], ()=>{
   saveProgress();
@@ -285,7 +286,7 @@ const editor=socketEditor({
 function load(){
   $('confetti').replaceChildren();
   validated=false;reviewStory=false;page=0;
-  tutorialActive=saved.number===0&&(tutorialOnly||!localStorage.getItem(tutorialKey));
+  tutorialActive=saved.number===0&&(tutorialOnly||!readSetting(tutorialKey));
   $('chart').open=false;
   $('counterexamples').open=false;
   $('counterexampleAlert').textContent="";
@@ -371,7 +372,7 @@ $('next').onclick=()=>{
 };
 window.addEventListener("pageshow",event=>{
   // Browser Back can restore the campaign page from before a practice run.
-  if(event.persisted&&!tutorialOnly&&tutorialActive&&!saved.solved&&localStorage.getItem(tutorialKey))location.reload();
+  if(event.persisted&&!tutorialOnly&&tutorialActive&&!saved.solved&&readSetting(tutorialKey))location.reload();
 });
 
 load();

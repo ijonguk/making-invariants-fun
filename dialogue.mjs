@@ -1,3 +1,4 @@
+import {readSetting, writeSetting} from "./storage.mjs";
 // Reveal whole Korean syllables and emoji together, keeping the full line's layout.
 export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
   const visible = story.querySelector(".spoken");
@@ -6,7 +7,7 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ko") : null;
   const preference = "invariant-clinic.dialogue-muted";
-  let muted = localStorage.getItem(preference) === "yes";
+  let muted = readSetting(preference) === "yes";
   const Context = window.AudioContext ?? window.webkitAudioContext;
   let audio, master, resume, queuedEffect, timer, currentKey, currentText, currentVoice;
   let lastTone = -Infinity, effectEnds = 0;
@@ -51,7 +52,7 @@ export function dialoguePlayer(story, soundButton, readPages, saveProgress) {
   soundButton.onclick = () => {
     muted = !muted;
     if (muted) silence();
-    localStorage.setItem(preference, muted ? "yes" : "no");
+    writeSetting(preference, muted ? "yes" : "no");
     updateSoundButton();
     unlock();
   };

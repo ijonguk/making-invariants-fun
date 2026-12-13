@@ -17,4 +17,11 @@
   <ul id="unlockTools" role="list"></ul>
   <form method="dialog"><button autofocus>확인</button></form>
 </dialog>
-<script defer src="./isolation-worker.js"></script><script defer src="./z3-built.js"></script><script type="module" src="./app.js"></script></body></html>
+<script defer src="./isolation-worker.js"></script><script defer src="./z3-built.js"></script><div id="saveWarning" role="status" hidden>진행 상황을 저장할 수 없어요. 새로고침하면 이번 플레이 기록이 사라져요.</div>
+<div id="startError" role="alert" hidden>게임을 불러오지 못했어요. 인터넷 연결을 확인하고 최신 브라우저에서 새로고침해 주세요.</div>
+<script type="module">
+  import("./app.js").catch(error => {
+    console.error("Game startup failed", error);
+    document.getElementById("startError").hidden = false;
+  });
+</script></body></html>
