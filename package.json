@@ -1,7 +1,7 @@
 {
   "dependencies": {
     "esbuild": "0.28.2",
-    "z3-solver": "5.4.1"
+    "z3-josh": "0.1.2"
   },
   "scripts": {
     "build": "node build.mjs",

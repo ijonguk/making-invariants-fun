@@ -1,4 +1,4 @@
-"""Preview the static build with the isolation headers required by Z3 WASM."""
+"""Preview the static build with editable patient files."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -11,11 +11,6 @@ class StaticGame(SimpleHTTPRequestHandler):
         if built.parent == Path(self.directory) / "patients" and built.suffix == ".json":
             return str(Path(__file__).resolve().parent / "patients" / built.name)
         return str(built)
-
-    def end_headers(self):
-        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
-        super().end_headers()
 
 
 if __name__ == "__main__":

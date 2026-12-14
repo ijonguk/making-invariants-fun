@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {init,killThreads} from "z3-solver";
+import {init,LocalSolveService} from "z3-josh";
 import {campaign,campaignLineup,lessons,patientDay,validateCard,visitsPerDay} from "./campaign.mjs";
 import {check} from "./clinic.mjs";
 import {patientReply} from "./patient-replies.mjs";
@@ -32,7 +32,7 @@ for(let visitsStarted=1;visitsStarted<=50;visitsStarted++){
 }
 
 const api=await init();
-const context=new api.Context("campaign_test");
+const context=new LocalSolveService(api.Z3);
 try {
   for (const seed of [0,123,4294967295]) {
     const cards=Array.from({length:50},(_,id)=>campaign(seed,id));
@@ -83,5 +83,6 @@ try {
   assert.deepEqual(fixed,[0,24,49]);
   console.log("150 patients verified with Z3. Across 32 seeds: 3 fixed, 47 generated.");
 } finally {
-  killThreads(api.em);
+  context.terminate();
+  api.terminate();
 }

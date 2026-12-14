@@ -78,40 +78,47 @@ export function compile(tokens, names, primed = false, arithmetic = false, suffi
   return root.text;
 }
 
+// Send a complete SMT-LIB script so the worker enforces the per-check timeout.
+export async function solve(service,script,timeout) {
+  const result=await service.check(`(set-option :timeout ${timeout})\n${script}\n(check-sat)`);
+  if(result.output.includes("(error"))throw Error(result.output);
+  return result;
+}
+
+// The game's symbols are identifiers and all model values are integers.
+// Keep exact decimal strings, including Z3's parenthesized negative numerals.
+async function readValues(service,epoch,symbols) {
+  const output=await service.query(`(get-value (${symbols.join(" ")}))`,epoch);
+  const values=new Map();
+  for(const [,name,positive,negative] of output.matchAll(/\(([A-Za-z_]\w*)\s+(?:(\d+)|\(-\s+(\d+)\))\)/g)){
+    values.set(name,positive ?? "-"+negative);
+  }
+  if(output.includes("(error") || symbols.some(name=>!values.has(name)))throw Error("반례를 읽지 못했습니다.");
+  return values;
+}
+
 export async function check(context, card, tokens) {
   if (!tokens.length || tokens.length > 64 || !tokens.every(t => card.blocks.includes(t))) throw new SyntaxError("주어진 블록으로 처방을 완성해 주세요.");
   const expanded = tokens.flatMap(t => card.shortcuts?.[t] ?? [t]);
   const inv = compile(expanded, card.names), after = compile(expanded, card.names, true, false, card.suffix);
   const checks = [[card.pre, `(not ${inv})`], [inv,card.move,`(not ${after})`], [inv,card.bad]];
-  const declarations = [...card.names,...card.names.map(n => card.suffix ? n+"_next" : n.toUpperCase())]
-    .map(n => `(declare-const ${n} Int)`).join("\n");
+  const nextNames=card.names.map(n=>card.suffix ? n+"_next" : n.toUpperCase());
+  const symbols=[...card.names,...nextNames];
+  const declarations=symbols.map(n => `(declare-const ${n} Int)`).join("\n");
   for (const [i, conditions] of checks.entries()) {
-    const solver = new context.Solver();
-    try {
-      solver.set("timeout",1500);
-      solver.fromString(declarations + `\n(assert (and ${conditions.join(" ")}))`);
-      const result = await solver.check();
-      if (result === "unknown") return {message:"판정을 마치지 못했습니다. 다시 제출해 주세요."};
-      if (result === "sat") {
-        const model = solver.model();
-        try {
-          // Capture exact integers before releasing the model, including values outside JS's safe range.
-          function readState(primed) {
-            return Object.fromEntries(card.names.map(name => {
-              const symbol = primed ? (card.suffix ? name+"_next" : name.toUpperCase()) : name;
-              const integer = model.eval(context.Int.const(symbol),true);
-              return [name, integer.asString()];
-            }));
-          }
-          const counterexample = {kind:["initial","step","bad"][i],before:readState(false)};
-          if (i === 1) counterexample.after = readState(true);
-          const format = state => "(" + card.names.map(name => (card.blockLabels?.[name] ?? name) + " = " + state[name]).join(", ") + ")";
-          const message = ["처음부터 처방이 성립하지 않습니다.", "이 처방이 허용하는 상태에서 한 번 행동하면 처방이 깨집니다.", "처방이 위험 상태를 허용합니다."][i];
-          const trace = format(counterexample.before) + (counterexample.after ? " → " + format(counterexample.after) : "");
-          return {message:message + "\n" + trace, counterexample};
-        } finally {model.release();}
-      }
-    } finally {solver.release();}
+    const script=declarations + `\n(assert (and ${conditions.join(" ")}))`;
+    const {status,epoch}=await solve(context,script,1500);
+    if(status==="unknown")return {message:"판정을 마치지 못했습니다. 다시 제출해 주세요."};
+    if(status==="sat"){
+      const values=await readValues(context,epoch,i===1?symbols:card.names);
+      const state=keys=>Object.fromEntries(card.names.map((name,j)=>[name,values.get(keys[j])]));
+      const counterexample={kind:["initial","step","bad"][i],before:state(card.names)};
+      if(i===1)counterexample.after=state(nextNames);
+      const format = state => "(" + card.names.map(name => (card.blockLabels?.[name] ?? name) + " = " + state[name]).join(", ") + ")";
+      const message = ["처음부터 처방이 성립하지 않습니다.", "이 처방이 허용하는 상태에서 한 번 행동하면 처방이 깨집니다.", "처방이 위험 상태를 허용합니다."][i];
+      const trace = format(counterexample.before) + (counterexample.after ? " → " + format(counterexample.after) : "");
+      return {message:message + "\n" + trace, counterexample};
+    }
   }
   return {ok:true};
 }

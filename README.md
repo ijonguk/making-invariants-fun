@@ -18,6 +18,12 @@ Run `npm ci`, then `npm run build` to generate the static site in `dist/`. Puzzl
 
 After building, run `npm start` and open [http://127.0.0.1:8424/](http://127.0.0.1:8424/). The preview uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to run a standard-library Python script. You can also run it directly with `uv run game.py`.
 
+## Browser verification
+
+The game loads the single-threaded Z3 4.16.0 WebAssembly build from `z3-josh` on the first submission. A dedicated Web Worker checks SMT-LIB formulas locally. GitHub Pages needs no custom headers or service worker. Keep `isolation-worker.js` at its old URL so browsers can retire earlier registrations.
+
+Run `npm test` for campaign and editor tests. After `npm run build`, run `node browser-test.mjs` and open the printed local URL in each browser. The test hides the service worker API, serves the game without isolation headers, checks that `x = 0` produces the transition from 0 to 1, then verifies that `x ≤ 3` passes. The tab title and terminal report the result. Stop the test server with Ctrl+C.
+
 ## Campaign and saves
 
 A new campaign covers two in-game workweeks, with three patients each weekday. The patient lineup can vary between campaigns. Free practice unlocks after the 30th visit. Reopening the game in the same browser restores the patient lineup, prescription, and progress. Visits already started in older campaigns are preserved when their saves are migrated.

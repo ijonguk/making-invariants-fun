@@ -1,4 +1,4 @@
-import {compile,check} from "./clinic.mjs";
+import {compile,check,solve} from "./clinic.mjs";
 
 import {patients} from "./patients/index.mjs";
 
@@ -107,8 +107,6 @@ export async function validateCard(context,card) {
   script.push("(assert "+at(card.pre,0)+")");
   for(let t=0;t<bound;t++)script.push("(assert "+at(card.move,t)+")");
   if(card.goal)script.push(`(assert (= ${card.goal[0]}_${bound} ${card.goal[1]}))`);
-  const solver=new context.Solver();
-  try{solver.set("timeout",3000);solver.fromString(script.join("\n"));
-    if(await solver.check()!=="sat")throw Error("도달 경로 검증 실패");
-  }finally{solver.release();}
+  const result=await solve(context,script.join("\n"),3000);
+  if(result.status!=="sat")throw Error("도달 경로 검증 실패");
 }

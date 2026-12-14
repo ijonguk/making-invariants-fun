@@ -1,6 +1,6 @@
 import {readSetting, writeSetting, readCampaign} from "./storage.mjs";
 import {dialoguePlayer} from "./dialogue.mjs";
-import {init} from "z3-solver/build/browser.js";
+import {WorkerSolveService} from "z3-josh";
 import {patient, check} from "./clinic.mjs";
 import {campaign, campaignLineup, patientDay, validateCard, visitsPerDay} from "./campaign.mjs";
 import {patients} from "./patients/index.mjs";
@@ -42,10 +42,15 @@ const fallbackStory="힌트를 보고 처방해 주세요.";
 const splitDialogue=text=>text.split("\n").map(line=>line.trim()).filter(Boolean);
 const dialogueKey=(index,reply=false,solved=false)=>[saved.number,index,reply,solved].join("/");
 const showingReply=()=>Boolean(saved.reply&&!reviewStory);
-async function context(){
-  if (!globalThis.crossOriginIsolated) throw Error("처방을 확인할 수 없어요. 이 사이트의 데이터 저장과 서비스 워커를 허용한 뒤 새로고침해 주세요.");
-  runtime ??= init().then(api=>new api.Context("clinic")).catch(error=>{runtime=null; throw error;});
-  return runtime;
+async function createSolver(){
+  const response=await fetch(new URL("./z3-single.wasm",import.meta.url));
+  if(!response.ok)throw Error("Z3 로드 실패: HTTP "+response.status);
+  const wasm=response.headers.get("Content-Type")==="application/wasm" && WebAssembly.compileStreaming
+    ? await WebAssembly.compileStreaming(response)
+    : await WebAssembly.compile(await response.arrayBuffer());
+  return new WorkerSolveService(
+    ()=>new Worker(new URL("./z3-worker.js",import.meta.url),{type:"module"}),wasm
+  );
 }
 function getCard(number){
   const id=visitId(number);
@@ -346,7 +351,8 @@ $('submit').onclick=async()=>{
   playEffect("submit");
   busy=true;render();
   try{
-    const ctx=await context();
+    runtime ??= createSolver().catch(error=>{runtime=null;throw error;});
+    const ctx=await runtime;
     if(!validated&&card.witness){await validateCard(ctx,card);validated=true;}
     const result=await check(ctx,{...card,blocks:[...card.blocks,"(",")"]},saved.tokens);
     if(result.ok || result.counterexample)playEffect(result.ok?"success":"counterexample");
